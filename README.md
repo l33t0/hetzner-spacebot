@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/l33t0/hetzner-spacebot/blob/main/LICENSE">
+  <a href="https://github.com/l33t0/hetzner-spacebot/blob/master/LICENSE">
     <img src="https://img.shields.io/github/license/l33t0/hetzner-spacebot?style=flat" alt="License" />
   </a>
   <a href="https://github.com/l33t0/hetzner-spacebot/stargazers">
