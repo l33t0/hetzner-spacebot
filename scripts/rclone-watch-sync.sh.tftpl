@@ -1,0 +1,90 @@
+#!/bin/bash
+set -uo pipefail
+
+WATCH_DIR="${data_mount_path}/spacebot"
+LOCK_DIR="/run/rclone-sync"
+LOCK_FILE="$LOCK_DIR/sync.lock"
+LOG_FILE="/var/log/rclone-sync/sync.log"
+BATCH_DELAY=${sync_batch_delay_seconds}
+SHUTDOWN=0
+
+# Function to perform the actual sync
+do_sync() {
+  # Acquire lock to prevent concurrent syncs
+  exec 200>"$LOCK_FILE"
+  if ! flock -n 200; then
+    echo "Sync already running, will retry later"
+    return 0
+  fi
+
+  echo "$(date): Starting backup sync to R2..." | tee -a "$LOG_FILE"
+
+  local sync_status=0
+  rclone sync "$WATCH_DIR" "r2crypt:/" \
+    --config /etc/rclone.conf \
+%{ for pattern in sync_excludes ~}
+    --exclude "${pattern}" \
+%{ endfor ~}
+    --verbose \
+    --stats 30s \
+    >> "$LOG_FILE" 2>&1 || sync_status=$?
+
+  # Release lock before checking status
+  flock -u 200
+
+  if [ "$sync_status" -eq 0 ]; then
+    echo "$(date): Backup sync complete" | tee -a "$LOG_FILE"
+  else
+    echo "$(date): ERROR - Backup sync failed with exit code $sync_status" | tee -a "$LOG_FILE"
+  fi
+
+  return "$sync_status"
+}
+
+# Trap for clean shutdown - ensure final sync
+cleanup() {
+  [ "$SHUTDOWN" -eq 1 ] && exit 0
+  SHUTDOWN=1
+  echo "$(date): Shutdown signal received, performing final sync..." | tee -a "$LOG_FILE"
+  do_sync || true
+  echo "$(date): Final sync complete, exiting" | tee -a "$LOG_FILE"
+  exit 0
+}
+
+trap cleanup SIGTERM SIGINT
+
+# Wait for the watch directory to exist
+while [ ! -d "$WATCH_DIR" ]; do
+  echo "Waiting for $WATCH_DIR to be created..."
+  sleep 5
+done
+
+echo "Starting file watch on $WATCH_DIR (batch delay: $${BATCH_DELAY}s)..."
+
+# Main watch loop
+while true; do
+  # Wait for file changes with a timeout for periodic sync
+  # inotifywait exits when a change is detected
+  # Note: no excludes here - let rclone handle filtering during sync
+  if inotifywait -r -q -t 300 \
+      -e modify -e create -e delete -e move \
+      "$WATCH_DIR" 2>/dev/null; then
+
+    # Change detected - batch similar changes
+    echo "$(date): Changes detected, batching for $${BATCH_DELAY}s..."
+    sleep "$BATCH_DELAY"
+
+    # Consume any additional events during the batch window
+    while inotifywait -r -q -t 1 \
+        -e modify -e create -e delete -e move \
+        "$WATCH_DIR" 2>/dev/null; do
+      : # Consume events
+    done
+
+    do_sync || true
+  else
+    # Timeout reached (300s) - do a periodic sync as fallback
+    echo "$(date): Periodic sync (no recent changes)"
+    do_sync || true
+  fi
+done

@@ -1,0 +1,60 @@
+#!/bin/bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+echo "=== Spacebot Server Bootstrap ==="
+
+# --- Fix File Ownership ---
+# Files written by cloud-init as root need correct ownership
+echo "=== Fixing file ownership ==="
+%{ for key, file in files ~}
+%{ if file.owner != "root" || file.group != "root" ~}
+chown "${file.owner}:${file.group}" "${file.path}"
+chmod "${file.permissions}" "${file.path}"
+%{ endif ~}
+%{ endfor ~}
+# Fix secrets file ownership
+%{ for path, ownership in secrets_ownership ~}
+chown "${ownership}" "${path}"
+%{ endfor ~}
+
+# --- Component Bootstrap Scripts ---
+%{ for section in bootstrap_sections ~}
+echo "=== ${section.description} ==="
+${section.script}
+
+%{ endfor ~}
+
+# --- Make Secrets Immutable ---
+echo "=== Securing secrets ==="
+%{ for path in secret_file_paths ~}
+chattr +i "${path}" || true
+%{ endfor ~}
+
+# --- Enable Systemd Units ---
+echo "=== Enabling systemd units ==="
+systemctl daemon-reload
+%{ for unit in unit_names ~}
+systemctl enable ${unit}
+%{ endfor ~}
+
+# --- Start Main Target ---
+echo "=== Starting spacebot.target ==="
+systemctl start spacebot.target
+
+# --- Verify Service Graph ---
+echo "=== Verifying spacebot.target ==="
+if ! systemctl is-active --quiet spacebot.target; then
+  echo "ERROR: spacebot.target failed - checking failed units..."
+  systemctl list-units --state=failed --no-pager
+  exit 1
+fi
+
+# --- Scrub Secrets from Cloud-Init Cache ---
+echo "=== Scrubbing cloud-init cache ==="
+rm -f /var/lib/cloud/instance/user-data.txt
+rm -rf /var/lib/cloud/instance/scripts/
+rm -f /var/log/cloud-init.log
+rm -f /var/log/cloud-init-output.log
+
+echo "=== Bootstrap complete ==="

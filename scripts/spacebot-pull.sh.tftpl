@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+
+IMAGE="${spacebot_image}"
+
+if docker image inspect "$IMAGE" &>/dev/null; then
+  echo "Spacebot image already present: $IMAGE"
+  exit 0
+fi
+
+echo "Pulling Spacebot image: $IMAGE..."
+docker pull "$IMAGE"
+echo "Spacebot image pulled: $IMAGE"

@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+
+echo "Configuring Tailscale..."
+
+# Write auth key to a temp file so it stays out of /proc/cmdline
+KEYFILE=$(mktemp)
+trap 'rm -f "$KEYFILE"' EXIT
+printf '%s' "$TS_AUTHKEY" > "$KEYFILE"
+
+# Authenticate and enable SSH
+# Idempotent: auth-key is silently ignored if already authenticated
+tailscale up \
+  --auth-key="file:$KEYFILE" \
+  --ssh \
+  --hostname="${hostname}"
+
+echo "Tailscale connected: $(tailscale ip -4)"
+
+# Enable HTTPS serve for gateway
+# Idempotent: --bg overwrites any existing serve config and persists across reboots
+echo "Enabling Tailscale HTTPS serve on port ${gateway_port}..."
+tailscale serve --bg ${gateway_port}
+
+echo "Tailscale setup complete"

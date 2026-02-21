@@ -1,0 +1,71 @@
+[tools]
+opentofu = "1.11.4"
+sops = "3.10.2"
+age = "1.3.1"
+rclone = "1.73.0"
+
+[tasks."ssh:enable"]
+description = "Open inbound SSH on the server firewall"
+run = "tofu apply -var='enable_public_ssh=true'"
+
+[tasks."ssh:disable"]
+description = "Close inbound SSH on the server firewall"
+run = "tofu apply -var='enable_public_ssh=false'"
+
+[tasks."ssh:connect"]
+description = "SSH into the server, optionally running a command"
+raw = true
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+KEY=$(mktemp)
+trap 'rm -f "$KEY"' EXIT
+tofu output -raw ssh_private_key > "$KEY"
+chmod 600 "$KEY"
+IP=$(tofu output -raw ipv4_address)
+ssh -i "$KEY" -o StrictHostKeyChecking=no "ubuntu@$IP" {{arg(name="cmd", var=true, default="")}}
+"""
+
+[tasks.reset]
+description = "Full reset: destroy server, wipe R2 backup data, recreate from scratch"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "=== Spacebot Full Reset ==="
+echo ""
+echo "This will:"
+echo "  1. Destroy the server (hcloud_server.spacebot)"
+echo "  2. Delete ALL objects in the R2 backup bucket"
+echo "  3. Recreate the server from scratch (no restore)"
+echo ""
+read -rp "Type 'reset' to confirm: " confirm
+if [[ "$confirm" != "reset" ]]; then
+  echo "Aborted."
+  exit 1
+fi
+
+echo ""
+echo "--- Step 1/3: Destroying server ---"
+tofu destroy \
+  -target=hcloud_server.spacebot \
+  -target=terraform_data.tailscale_cleanup \
+  -auto-approve
+
+echo ""
+echo "--- Step 2/3: Wiping R2 backup data ---"
+rclone delete ":s3:$(tofu output -raw r2_bucket_name)" \
+  --s3-provider Cloudflare \
+  --s3-access-key-id "$(tofu output -raw r2_access_key_id)" \
+  --s3-secret-access-key "$(tofu output -raw r2_secret_access_key)" \
+  --s3-endpoint "$(tofu output -raw r2_endpoint)" \
+  --verbose
+echo "R2 bucket wiped."
+
+echo ""
+echo "--- Step 3/3: Recreating server ---"
+tofu apply -auto-approve
+
+echo ""
+echo "=== Reset complete ==="
+"""

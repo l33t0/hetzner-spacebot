@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+
+# Clean up any existing container from a previous run
+docker rm -f spacebot 2>/dev/null || true
+
+# Run Spacebot via Docker.
+# Environment variables (ANTHROPIC_API_KEY, DISCORD_BOT_TOKEN, etc.) are
+# inherited from systemd's EnvironmentFile and passed through to the container.
+exec docker run --rm --name spacebot \
+  -v ${data_mount_path}/spacebot:/data \
+  -p 127.0.0.1:${gateway_port}:19898 \
+  -e ANTHROPIC_API_KEY \
+  -e DISCORD_BOT_TOKEN \
+  -e DISCORD_GUILD_ID \
+  -e TELEGRAM_BOT_TOKEN \
+  -e SLACK_APP_TOKEN \
+  -e SLACK_BOT_TOKEN \
+  ${spacebot_image}

@@ -1,0 +1,30 @@
+[Unit]
+Description=${description}
+%{ if length(after) > 0 ~}
+After=${join(" ", after)}
+%{ endif ~}
+%{ if length(requires) > 0 ~}
+Requires=${join(" ", requires)}
+%{ endif ~}
+%{ if length(before) > 0 ~}
+Before=${join(" ", before)}
+%{ endif ~}
+
+[Service]
+Type=oneshot
+%{ if user != null ~}
+User=${user}
+%{ endif ~}
+RemainAfterExit=${remain_after ? "yes" : "no"}
+Restart=on-failure
+RestartSec=10
+ExecStart=${exec_start}
+%{ if exec_stop != null ~}
+ExecStop=${exec_stop}
+%{ endif ~}
+%{ for env_file in environment_files ~}
+EnvironmentFile=${env_file}
+%{ endfor ~}
+
+[Install]
+WantedBy=${wanted_by}

@@ -1,0 +1,77 @@
+[Unit]
+Description=${description}
+%{ if length(after) > 0 ~}
+After=${join(" ", after)}
+%{ endif ~}
+%{ if length(requires) > 0 ~}
+Requires=${join(" ", requires)}
+%{ endif ~}
+
+[Service]
+Type=${type}
+%{ if user != null ~}
+User=${user}
+%{ endif ~}
+%{ if group != null ~}
+Group=${group}
+%{ endif ~}
+%{ if length(supplementary_groups) > 0 ~}
+SupplementaryGroups=${join(" ", supplementary_groups)}
+%{ endif ~}
+%{ if working_dir != null ~}
+WorkingDirectory=${working_dir}
+%{ endif ~}
+%{ for env_file in environment_files ~}
+EnvironmentFile=${env_file}
+%{ endfor ~}
+ExecStart=${exec_start}
+%{ if exec_stop != null ~}
+ExecStop=${exec_stop}
+%{ endif ~}
+Restart=${restart}
+RestartSec=${restart_sec}
+%{ if timeout_stop_sec != null ~}
+TimeoutStopSec=${timeout_stop_sec}
+%{ endif ~}
+%{ if runtime_directory != null ~}
+RuntimeDirectory=${runtime_directory}
+%{ endif ~}
+%{ if logs_directory != null ~}
+LogsDirectory=${logs_directory}
+%{ endif ~}
+
+# Hardening - Tier 1 (always on)
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictRealtime=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+
+# Hardening - Configurable
+%{ if hardening != null ~}
+ProtectSystem=${hardening.protect_system}
+ProtectHome=${hardening.protect_home ? "yes" : "no"}
+PrivateTmp=${hardening.private_tmp ? "yes" : "no"}
+NoNewPrivileges=${hardening.no_new_privileges ? "yes" : "no"}
+MemoryDenyWriteExecute=${hardening.memory_deny_write_execute ? "yes" : "no"}
+RestrictNamespaces=${hardening.restrict_namespaces ? "yes" : "no"}
+%{ if length(hardening.restrict_address_families) > 0 ~}
+RestrictAddressFamilies=${join(" ", hardening.restrict_address_families)}
+%{ endif ~}
+%{ if hardening.system_call_filter != "" ~}
+SystemCallFilter=${hardening.system_call_filter}
+%{ endif ~}
+CapabilityBoundingSet=${hardening.capability_bounding_set}
+%{ if length(hardening.read_write_paths) > 0 ~}
+ReadWritePaths=${join(" ", hardening.read_write_paths)}
+%{ endif ~}
+%{ if length(hardening.read_only_paths) > 0 ~}
+ReadOnlyPaths=${join(" ", hardening.read_only_paths)}
+%{ endif ~}
+%{ endif ~}
+
+[Install]
+WantedBy=${wanted_by}

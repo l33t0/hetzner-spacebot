@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+
+# Skip if already onboarded (data exists)
+if [ -f "${data_mount_path}/spacebot/config.toml" ]; then
+  echo "Data already present, skipping restore"
+  exit 0
+fi
+
+# Check if backup exists in R2 (via crypt overlay)
+if ! rclone lsf "r2crypt:/" --config /etc/rclone.conf 2>/dev/null | head -1 | grep -q .; then
+  echo "No backup found in R2, skipping restore"
+  exit 0
+fi
+
+echo "Restoring data from R2 backup..."
+
+# COPY: Download files WITHOUT deleting local files
+# This is safer than sync for restore operations
+rclone copy "r2crypt:/" "${data_mount_path}/spacebot" \
+  --config /etc/rclone.conf \
+%{ for pattern in sync_excludes ~}
+  --exclude "${pattern}" \
+%{ endfor ~}
+  --verbose
+
+# Fix ownership
+chown -R ${spacebot_user}:${data_group} "${data_mount_path}/spacebot"
+
+# Grant backup user read access for future sync operations
+setfacl -R -m u:${backup_user}:rx "${data_mount_path}/spacebot"
+setfacl -R -d -m u:${backup_user}:rx "${data_mount_path}/spacebot"
+
+echo "Restore complete"

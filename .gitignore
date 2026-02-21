@@ -1,0 +1,12 @@
+.terraform/
+
+# State files contain all secrets in plaintext
+*.tfstate
+*.tfstate.backup
+
+# Secrets files (unencrypted and encrypted)
+secrets.yaml
+secrets.enc.yaml
+
+# Crash logs can contain sensitive data
+crash.log

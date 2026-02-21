@@ -1,0 +1,90 @@
+#cloud-config
+# Spacebot Server - Generated from ${component_count} components
+# Components: ${join(", ", component_names)}
+
+# =============================================================================
+# GROUPS AND SERVICE USERS (via bootcmd for GID control)
+# =============================================================================
+bootcmd:
+%{ for name, group in groups ~}
+  - getent group ${name} >/dev/null 2>&1 || groupadd -g ${group.gid} ${name}
+%{ endfor ~}
+%{ for name, user in service_users ~}
+%{ if user.home != null ~}
+  - getent passwd ${name} >/dev/null 2>&1 || useradd -r -s ${user.shell} -u ${user.uid} -g ${data_group} -M -d ${user.home} ${name}
+%{ else ~}
+  - getent passwd ${name} >/dev/null 2>&1 || useradd -r -s ${user.shell} -u ${user.uid} -g ${data_group} -M ${name}
+%{ endif ~}
+%{ endfor ~}
+
+# =============================================================================
+# ADMIN USERS (cloud-init native)
+# =============================================================================
+users:
+  - default
+%{ for name, user in admin_users ~}
+  - name: ${name}
+    uid: ${user.uid}
+    shell: ${user.shell}
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+%{ if length(user.groups) > 0 ~}
+    groups: ${join(", ", user.groups)}
+%{ endif ~}
+%{ endfor ~}
+
+# =============================================================================
+# PACKAGES
+# =============================================================================
+packages:
+%{ for pkg in packages ~}
+  - ${pkg}
+%{ endfor ~}
+
+# =============================================================================
+# FILES (all base64 encoded)
+# =============================================================================
+write_files:
+%{ for key, file in files ~}
+  - path: ${file.path}
+    permissions: '${file.permissions}'
+    encoding: b64
+    content: ${base64encode(file.content)}
+
+%{ endfor ~}
+# --- Systemd Services ---
+%{ for name, content in rendered_services ~}
+  - path: /etc/systemd/system/${name}.service
+    permissions: '0644'
+    encoding: b64
+    content: ${base64encode(content)}
+
+%{ endfor ~}
+# --- Systemd Oneshots ---
+%{ for name, content in rendered_oneshots ~}
+  - path: /etc/systemd/system/${name}.service
+    permissions: '0644'
+    encoding: b64
+    content: ${base64encode(content)}
+
+%{ endfor ~}
+# --- Systemd Targets ---
+%{ for name, content in rendered_targets ~}
+  - path: /etc/systemd/system/${name}.target
+    permissions: '0644'
+    encoding: b64
+    content: ${base64encode(content)}
+
+%{ endfor ~}
+# --- Bootstrap Script ---
+  - path: /usr/local/bin/bootstrap-server.sh
+    permissions: '0755'
+    encoding: b64
+    content: ${base64encode(bootstrap_script)}
+
+# =============================================================================
+# RUNCMD
+# =============================================================================
+runcmd:
+  - /usr/local/bin/bootstrap-server.sh

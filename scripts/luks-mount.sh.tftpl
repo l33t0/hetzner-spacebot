@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+
+LUKS_FILE="${luks_file}"
+LUKS_MAPPER="${luks_mapper}"
+DATA_MOUNT="${data_mount}"
+
+# Verify LUKS file exists
+if [ ! -f "$LUKS_FILE" ]; then
+  echo "ERROR: LUKS file $LUKS_FILE does not exist. Bootstrap may have failed."
+  exit 1
+fi
+
+# Open LUKS if not already open
+if [ ! -e "/dev/mapper/$LUKS_MAPPER" ]; then
+  echo "Opening LUKS volume..."
+  cryptsetup luksOpen "$LUKS_FILE" "$LUKS_MAPPER" --key-file /root/.luks.key
+fi
+
+# Mount if not already mounted
+if ! mountpoint -q "$DATA_MOUNT"; then
+  echo "Mounting data volume..."
+  mount "/dev/mapper/$LUKS_MAPPER" "$DATA_MOUNT"
+fi
+
+echo "Data volume mounted at $DATA_MOUNT"

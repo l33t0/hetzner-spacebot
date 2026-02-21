@@ -1,0 +1,11 @@
+[Unit]
+Description=${description}
+%{ if length(requires) > 0 ~}
+Requires=${join(" ", requires)}
+%{ endif ~}
+%{ if length(after) > 0 ~}
+After=${join(" ", after)}
+%{ endif ~}
+
+[Install]
+WantedBy=${wanted_by}

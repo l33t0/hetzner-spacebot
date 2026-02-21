@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+
+# Verify encrypted volume is mounted
+if ! mountpoint -q "${data_mount}"; then
+  echo "ERROR: ${data_mount} is not mounted. Cannot create service directories."
+  exit 1
+fi
+
+echo "Creating service directories on encrypted volume..."
+
+# Create directories for service users
+# These must be created AFTER the LUKS volume is mounted
+%{ for user_name, user in service_users ~}
+%{ if user.home != null ~}
+if [ ! -d "${user.home}" ]; then
+  mkdir -p "${user.home}"
+  chown ${user_name}:${data_group} "${user.home}"
+  chmod 750 "${user.home}"
+  echo "Created ${user.home} for ${user_name}"
+fi
+%{ endif ~}
+%{ endfor ~}
+
+echo "Service directories ready"

@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+
+LUKS_MAPPER="${luks_mapper}"
+DATA_MOUNT="${data_mount}"
+
+echo "Unmounting data volume..."
+umount "$DATA_MOUNT" 2>/dev/null || true
+cryptsetup luksClose "$LUKS_MAPPER" 2>/dev/null || true
+echo "Data volume unmounted"

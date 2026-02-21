@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+
+DATA_HOME="${data_mount_path}/spacebot"
+
+# Skip if already onboarded
+if [ -f "$DATA_HOME/.onboarded" ]; then
+  echo "Spacebot already onboarded, skipping"
+  exit 0
+fi
+
+echo "Running Spacebot onboarding..."
+
+# Create home directory if needed (root operation)
+mkdir -p "$DATA_HOME"
+chown ${spacebot_user}:${data_group} "$DATA_HOME"
+
+# Set ACL for backup user to read spacebot data
+setfacl -R -m u:${backup_user}:rx "$DATA_HOME"
+setfacl -R -d -m u:${backup_user}:rx "$DATA_HOME"
+
+touch "$DATA_HOME/.onboarded"
+echo "Spacebot onboarding complete"

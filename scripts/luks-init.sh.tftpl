@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+
+LUKS_FILE="${luks_file}"
+LUKS_MAPPER="${luks_mapper}"
+LUKS_SIZE_MB="${luks_size}"
+DATA_MOUNT="${data_mount}"
+
+# Create LUKS volume if not already initialized
+if [ ! -f "$LUKS_FILE.initialized" ]; then
+  trap 'cryptsetup luksClose "$LUKS_MAPPER" 2>/dev/null || true' ERR
+  echo "Creating encrypted volume ($LUKS_SIZE_MB MB)..."
+  dd if=/dev/zero of="$LUKS_FILE" bs=1M count="$LUKS_SIZE_MB" status=progress
+  cryptsetup luksFormat "$LUKS_FILE" --key-file /root/.luks.key --batch-mode
+  cryptsetup luksOpen "$LUKS_FILE" "$LUKS_MAPPER" --key-file /root/.luks.key
+  mkfs.ext4 "/dev/mapper/$LUKS_MAPPER"
+  cryptsetup luksClose "$LUKS_MAPPER"
+  touch "$LUKS_FILE.initialized"
+  trap - ERR
+  echo "LUKS volume initialized"
+else
+  echo "LUKS volume already initialized"
+fi
+
+# Ensure mount point exists (needed on every boot)
+mkdir -p "$DATA_MOUNT"
